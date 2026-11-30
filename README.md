@@ -2,8 +2,9 @@
 
 Code and data for:
 
-> Ion A., Javaheri Tehrani S. & Gossmann T. I. Coverage heterogeneity and method-dependent
-> tolerance thresholds in population genomic inference. *Molecular Ecology Resources* (in revision).
+> Javaheri Tehrani S., Ion A.-M. & Gossmann T. I. Sequencing coverage heterogeneity shapes
+> population genomic inference through method-dependent tolerance thresholds.
+> *Molecular Ecology Resources* (in revision).
 
 ## Contents
 
