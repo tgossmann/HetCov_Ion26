@@ -10,6 +10,7 @@ OUT <- "run/summary/paper_figs_same_pipeline"
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 cols <- c("Europe high (55x)" = "#0072B2", "Europe low (7x)" = "#E69F00",
           "P. m. intermedius" = "#009E73")
+itlab <- function(b) as.expression(lapply(b, function(s) if (s == "P. m. intermedius") quote(italic("P. m. intermedius")) else s))
 
 ids_of <- function(bl) sub("_.*$", "", sub("\\.bam$", "", basename(readLines(bl))))
 grp <- function(id) ifelse(grepl("^Z", id), "P. m. intermedius",
@@ -23,10 +24,10 @@ pcs <- function(cov, bl, k = 6) {
   names(d)[3:(k + 2)] <- paste0("PC", 1:k)
   list(d = d, var = 100 * e$values[1:k] / sum(e$values))
 }
-pplot <- function(p, a, b, title) {
+pplot <- function(p, a, b, title, lim = names(cols)) {
   ggplot(p$d, aes(.data[[paste0("PC", a)]], .data[[paste0("PC", b)]], fill = group)) +
-    geom_point(shape = 21, size = 2.8, colour = "black", stroke = 0.4, alpha = 0.85) +
-    scale_fill_manual(values = cols, name = NULL, drop = TRUE) +
+    geom_point(shape = 21, size = 2.8, colour = "black", stroke = 0.4, alpha = 0.85, show.legend = TRUE) +
+    scale_fill_manual(values = cols, name = NULL, drop = TRUE, labels = itlab, limits = lim) +
     labs(title = title,
          x = sprintf("PC%d (%.1f%%)", a, p$var[a]),
          y = sprintf("PC%d (%.1f%%)", b, p$var[b])) +
@@ -42,8 +43,8 @@ save2 <- function(g, name, w, h) {
 }
 two <- function(g1, g2) {
   if (requireNamespace("patchwork", quietly = TRUE)) {
-    patchwork::wrap_plots(g1, g2, ncol = 2) +
-      patchwork::plot_annotation(tag_levels = "a")
+    patchwork::wrap_plots(g1, g2, ncol = 2, guides = "collect") +
+      patchwork::plot_annotation(tag_levels = "a") & ggplot2::theme(legend.position = "bottom")
   } else gridExtra::arrangeGrob(g1, g2, ncol = 2)
 }
 
@@ -55,15 +56,15 @@ save2(two(pplot(full, 3, 4, "PC3 vs PC4"), pplot(full, 5, 6, "PC5 vs PC6")),
 # --- S7: pairwise PCA, full coverage --------------------------------------
 pe <- pcs(file.path(S, "pair_EurHigh.cov"), file.path(S, "pair_EurHigh.bamlist"), 2)
 pl <- pcs(file.path(S, "pair_EurLow.cov"),  file.path(S, "pair_EurLow.bamlist"), 2)
-save2(two(pplot(pe, 1, 2, "P. m. intermedius and Europe high"),
-          pplot(pl, 1, 2, "P. m. intermedius and Europe low")),
+save2(two(pplot(pe, 1, 2, quote(italic("P. m. intermedius")~"and Europe high")),
+          pplot(pl, 1, 2, quote(italic("P. m. intermedius")~"and Europe low"))),
       "FigS_chr1_PCA_pairwise", 10, 4.8)
 
 # --- S8: asymmetric downsampling ------------------------------------------
 a1 <- pcs(file.path(S, "asym_EurHigh0.55x.cov"), file.path(S, "asym_EurHigh0.55x.bamlist"), 2)
 a2 <- pcs(file.path(S, "asym_Int0.22x.cov"),     file.path(S, "asym_Int0.22x.bamlist"), 2)
-save2(two(pplot(a1, 1, 2, "Europe high at 0.55x, P. m. intermedius full"),
-          pplot(a2, 1, 2, "P. m. intermedius at 0.22x, Europe high full")),
+save2(two(pplot(a1, 1, 2, quote("Europe high at 0.55x,"~italic("P. m. intermedius")~"full"), lim = names(cols)[c(1, 3)]),
+          pplot(a2, 1, 2, quote(italic("P. m. intermedius")~"at 0.22x, Europe high full"), lim = names(cols)[c(1, 3)])),
       "FigS_chr1_PCA_asymmetric", 10, 4.8)
 
 # --- S5/S6: PCmaps (PC score per individual) ------------------------------
@@ -79,7 +80,7 @@ pcmap <- function(p, k, title = NULL) {
     geom_line(colour = "grey80", linewidth = 0.3) +
     geom_point(aes(colour = group), size = 1.6) +
     facet_wrap(~pc, nrow = 1, scales = "free_y") +
-    scale_colour_manual(values = cols, name = NULL) +
+    scale_colour_manual(values = cols, name = NULL, labels = itlab) +
     labs(x = "Individual", y = "PC score", title = title) +
     theme_classic(base_size = 10) +
     theme(strip.background = element_blank(), strip.text = element_text(face = "bold"),
@@ -124,8 +125,8 @@ evanno <- function(set) {
               mLpp = mean(Lpp), sdLpp = sd(Lpp), .groups = "drop") %>%
     mutate(dK = mLpp / sdL, set = set)
 }
-sets <- c(full30 = "Full coverage", Int_2.2x_30 = "P. m. intermedius 2.2x (10% of reads)",
-          Int_1.1x_30 = "P. m. intermedius 1.1x (5%)", Int_0.22x_30 = "P. m. intermedius 0.22x (1%)")
+sets <- c(full30 = "Full coverage", Int_2.2x_30 = "2.2x (10% of reads)",
+          Int_1.1x_30 = "1.1x (5%)", Int_0.22x_30 = "0.22x (1%)")
 ev <- bind_rows(lapply(names(sets), function(s) tryCatch(evanno(s), error = function(e) NULL)))
 write.csv(ev, file.path(OUT, "FigS_chr1_evanno_values.csv"), row.names = FALSE)
 th <- theme_classic(base_size = 10) +
@@ -138,18 +139,18 @@ pt <- function(d, m, s, ylab) {
 }
 # S11: full coverage, four statistics
 e0 <- ev[ev$set == "full30", ]
-s11 <- list(pt(e0, "dK", NULL, expression(Delta * K)) + geom_line(data = e0[is.finite(e0$dK), ]),
+s11 <- list(pt(e0, "dK", NULL, expression(Delta * K)) + geom_line(data = e0[is.finite(e0$dK), ]) + scale_y_log10(breaks = c(2, 5, 10^(2:9)), labels = function(x) parse(text = ifelse(x < 100, x, paste0("10^", log10(x))))),
             pt(e0, "mL", "sdL", "Mean L(K) \u00b1 SD"),
-            pt(e0, "mLp", "sdLp", "L\u2032(K) \u00b1 SD"),
-            pt(e0, "mLpp", "sdLpp", "|L\u2033(K)| \u00b1 SD"))
+            pt(e0, "mLp", "sdLp", "L'(K) \u00b1 SD"),
+            pt(e0, "mLpp", "sdLpp", "|L''(K)| \u00b1 SD"))
 if (requireNamespace("patchwork", quietly = TRUE)) {
-  g11 <- patchwork::wrap_plots(s11, ncol = 2) + patchwork::plot_annotation(tag_levels = "a")
+  g11 <- patchwork::wrap_plots(s11, ncol = 2) + patchwork::plot_annotation(tag_levels = "a") & ggplot2::theme(legend.position = "bottom")
 } else g11 <- gridExtra::arrangeGrob(grobs = s11, ncol = 2)
 save2(g11, "FigS_chr1_evanno_full", 8, 6.5)
 # S12: Delta K for the three downsampled levels
 e1 <- ev[ev$set != "full30" & is.finite(ev$dK), ]
-e1$set <- factor(sets[e1$set], levels = sets[-1])
-g12 <- ggplot(e1, aes(K, dK)) + geom_line() + geom_point(size = 2) +
+lab12 <- setNames(paste0("(", letters[1:3], ") ", sets[-1]), sets[-1]); e1$set <- factor(lab12[sets[e1$set]], levels = lab12)
+g12 <- ggplot(e1, aes(K, dK)) + geom_line() + geom_point(size = 2) + scale_y_log10(breaks = c(2, 5, 10^(2:9)), labels = function(x) parse(text = ifelse(x < 100, x, paste0("10^", log10(x))))) +
   facet_wrap(~set, nrow = 1, scales = "free_y") + scale_x_continuous(breaks = 2:5) +
   labs(x = "K", y = expression(Delta * K)) + th +
   theme(strip.background = element_blank(), strip.text = element_text(face = "bold"))
